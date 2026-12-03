@@ -8,6 +8,9 @@ import UIKit
 
 enum Keys {
     static let showDate = "showDate"
+    /// Recent answers offered as choices in Visit Details (beta).
+    static let recentVisitResults = "recentVisitResults"
+    static let recentWorkingHours = "recentWorkingHours"
     static let showTime = "showTime"
     static let showLocation = "showLocation"
     static let stampPosition = "stampPosition"

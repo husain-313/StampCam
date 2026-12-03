@@ -10,6 +10,13 @@ struct FilesView: View {
     @State private var files: [PDFFile] = []
     @State private var path: [PDFFile] = []
     @State private var renaming: PDFFile?
+    /// The PDF whose Visit Details (name, personal ID, phone) are open.
+    @State private var visitInfo: PDFFile?
+    /// Changes when Visit Details close, so the cards show the new badge.
+    @State private var visitVersion = 0
+    /// The PDF in the share sheet. Its Visit Details (if any) are copied for pasting in the chat.
+    @State private var sharing: SharedPDF?
+    @State private var toast: String?
     @State private var deleting: PDFFile?
     @State private var isSelecting = false
     @State private var selection = Set<URL>()
@@ -30,7 +37,8 @@ struct FilesView: View {
                     ForEach(files) { file in
                         PDFCard(file: file,
                                 selecting: isSelecting,
-                                selected: selection.contains(file.url))
+                                selected: selection.contains(file.url),
+                                hasVisitInfo: hasVisitInfo(file))
                             .onTapGesture { tap(file) }
                             .contextMenu {
                                 if !isSelecting {
@@ -43,7 +51,10 @@ struct FilesView: View {
                                     Button { renaming = file } label: {
                                         Label("Rename", systemImage: "pencil")
                                     }
-                                    ShareLink(item: file.url) {
+                                    Button { visitInfo = file } label: {
+                                        Label("Visit Details", systemImage: "person.text.rectangle")
+                                    }
+                                    Button { share(file) } label: {
                                         Label("Share", systemImage: "square.and.arrow.up")
                                     }
                                     Button(role: .destructive) { deleting = file } label: {
@@ -68,6 +79,8 @@ struct FilesView: View {
                 PDFDetailView(file: file,
                               onAddPhotos: { addPhotos(file.url, $0) },
                               onRename: { renaming = file },
+                              onVisitInfo: { visitInfo = file },
+                              onShare: { share(file) },
                               onDelete: { delete(file) })
             }
             .navigationTitle(isSelecting ? (selection.isEmpty ? "Select PDFs" : "\(selection.count) Selected") : "Files")
@@ -91,9 +104,10 @@ struct FilesView: View {
                             selection = allSelected ? [] : Set(files.map(\.url))
                         }
                         Spacer()
-                        ShareLink(items: selectedURLs) {
+                        Button { share(selectedURLs) } label: {
                             Image(systemName: "square.and.arrow.up")
                         }
+                        .accessibilityLabel("Share")
                         .disabled(selection.isEmpty)
                         Button { exporting = ExportedPDFs(urls: selectedURLs) } label: {
                             Image(systemName: "folder")
@@ -131,6 +145,22 @@ struct FilesView: View {
                     reload()
                 }
             }
+            .sheet(item: $visitInfo, onDismiss: { visitVersion += 1 }) { file in
+                VisitInfoSheet(url: file.url, takenAt: file.takenAt) { visitInfo = nil }
+            }
+            .sheet(item: $sharing) { shared in
+                ActivitySheet(items: shared.urls) { done in
+                    sharing = nil
+                    if done, shared.urls.contains(where: { VisitStore.load(for: $0) != nil }) {
+                        show("Now paste the visit details in the chat")
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+            }
+            .overlay(alignment: .top) {
+                if let toast { TopToast(text: toast) }
+            }
             // Swipe or long-press delete from the list.
             .alert("Delete this PDF?", isPresented: $showDeleteAlert, presenting: deleting) { file in
                 Button("Delete", role: .destructive) { delete(file) }
@@ -145,6 +175,40 @@ struct FilesView: View {
                 if !shown { deleting = nil }
             }
         }
+    }
+
+    /// Shares the PDF. WhatsApp drops text sent with a file, so the Visit Details are copied
+    /// instead, ready to paste in the chat after the PDF.
+    private func share(_ file: PDFFile) {
+        share([file.url])
+    }
+
+    /// Several PDFs (from Select): each one's details are copied under its name, in order.
+    private func share(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let details = urls.compactMap { url -> (URL, VisitInfo)? in
+            VisitStore.load(for: url).map { (url, $0) }
+        }
+        if !details.isEmpty {
+            UIPasteboard.general.string = details.count == 1
+                ? details[0].1.text
+                : details.map { "\($0.0.deletingPathExtension().lastPathComponent)\n\($0.1.text)" }
+                    .joined(separator: "\n\n")
+            show("Visit details copied")
+        }
+        sharing = SharedPDF(urls: urls)
+    }
+
+    private func show(_ text: String) {
+        withAnimation { toast = text }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            withAnimation { if toast == text { toast = nil } }
+        }
+    }
+
+    private func hasVisitInfo(_ file: PDFFile) -> Bool {
+        _ = visitVersion
+        return VisitStore.load(for: file.url) != nil
     }
 
     private var allSelected: Bool { !files.isEmpty && selection.count == files.count }
@@ -187,7 +251,10 @@ struct FilesView: View {
         files = FileStore.list()
         // Forget the text of PDFs deleted or renamed in the Files app.
         let urls = files.map(\.url)
-        DispatchQueue.global(qos: .utility).async { PDFText.removeOrphans(keeping: urls) }
+        DispatchQueue.global(qos: .utility).async {
+            PDFText.removeOrphans(keeping: urls)
+            VisitStore.removeOrphans(keeping: urls)
+        }
         selection = selection.filter { url in files.contains { $0.url == url } }
     }
 }
@@ -199,6 +266,8 @@ struct PDFCard: View {
     let file: PDFFile
     var selecting = false
     var selected = false
+    /// Shows a small person badge when Visit Details are filled in.
+    var hasVisitInfo = false
     @State private var cover: UIImage?
     @State private var pages = 0
 
@@ -252,9 +321,17 @@ struct PDFCard: View {
                 }
             }
 
-            Text(file.name)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                if hasVisitInfo {
+                    Image(systemName: "person.crop.circle.badge.checkmark")
+                        .font(.caption)
+                        .foregroundStyle(.yellow)
+                        .accessibilityLabel("Has visit details")
+                }
+                Text(file.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
             // Time of the first photo and the date, like "5:17 PM · 19 Oct 2026".
             Text(verbatim: "\(PDFCard.time.string(from: file.takenAt)) · \(PDFCard.day.string(from: file.takenAt))")
                 .font(.caption)
@@ -285,6 +362,8 @@ struct PDFDetailView: View {
     let file: PDFFile
     var onAddPhotos: (AddPhotosSource) -> Void
     var onRename: () -> Void
+    var onVisitInfo: () -> Void
+    var onShare: () -> Void
     /// Called after you confirm; deletes the file and goes back to the list.
     var onDelete: () -> Void
     @State private var confirmDelete = false
@@ -318,7 +397,14 @@ struct PDFDetailView: View {
                     Button(action: onRename) {
                         Image(systemName: "pencil")
                     }
-                    ShareLink(item: file.url)
+                    Button(action: onVisitInfo) {
+                        Image(systemName: "person.text.rectangle")
+                    }
+                    .accessibilityLabel("Visit Details")
+                    Button(action: onShare) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share")
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Image(systemName: "trash")
                     }

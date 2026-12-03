@@ -1,0 +1,401 @@
+//  VisitInfo.swift
+//  Visit Details for each PDF: the result and time of the visit, who you met (name, personal
+//  ID, phone) and the place's working hours. Stored privately in
+//  the app, never inside the PDF, so you can copy or share it as text and paste it anywhere.
+
+import SwiftUI
+import UIKit
+
+// MARK: - The details
+
+struct VisitInfo: Codable, Equatable {
+    var result: String = ""
+    /// When the visit was. Starts as the time of the PDF's first photo.
+    var visitTime: Date?
+    var name: String = ""
+    var personalID: String = ""
+    var phone: String = ""
+    /// The place's commercial registration (CR): its name and number, like 12345-1.
+    var crName: String = ""
+    var crNumber: String = ""
+    var workingHours: String = ""
+
+    init() {}
+
+    /// Details saved by 4.5-beta1/2 have no result, time or working hours yet.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        result = try c.decodeIfPresent(String.self, forKey: .result) ?? ""
+        visitTime = try c.decodeIfPresent(Date.self, forKey: .visitTime)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        personalID = try c.decodeIfPresent(String.self, forKey: .personalID) ?? ""
+        phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
+        crName = try c.decodeIfPresent(String.self, forKey: .crName) ?? ""
+        crNumber = try c.decodeIfPresent(String.self, forKey: .crNumber) ?? ""
+        workingHours = try c.decodeIfPresent(String.self, forKey: .workingHours) ?? ""
+    }
+
+    /// The things you typed. The visit time alone doesn't count: it's filled in for you.
+    private var typed: [String] { [result, name, personalID, phone, crName, crNumber, workingHours] }
+
+    var isEmpty: Bool {
+        typed.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    static let timeFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "hh:mm a"
+        return f
+    }()
+
+    var timeText: String { visitTime.map { VisitInfo.timeFormat.string(from: $0) } ?? "" }
+
+    /// One value per line, in the order of the form (result, time, name, personal ID, phone,
+    /// CR name, CR number, working hours), so each one is easy to copy on a computer.
+    var text: String {
+        [result, timeText, name, personalID, phone, crName, crNumber, workingHours]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    /// Arabic digits (٠–٩) become 0–9, so websites accept the numbers. Other text stays.
+    static func westernDigits(_ text: String) -> String {
+        let arabic = Array("٠١٢٣٤٥٦٧٨٩"), persian = Array("۰۱۲۳۴۵۶۷۸۹")
+        return String(text.map { ch in
+            if let i = arabic.firstIndex(of: ch) ?? persian.firstIndex(of: ch) { return Character("\(i)") }
+            return ch
+        })
+    }
+
+    /// 0–9 with - or /, for the CR number (like 12345-1).
+    static func crDigits(_ text: String) -> String {
+        westernDigits(text).filter { $0.isASCII && ($0.isNumber || $0 == "-" || $0 == "/") }
+    }
+
+    /// Only 0–9 (and + or spaces), for the personal ID and phone.
+    static func digits(_ text: String) -> String {
+        westernDigits(text).filter { $0.isASCII && ($0.isNumber || $0 == "+" || $0 == " ") }
+    }
+}
+
+// MARK: - Recent answers
+
+/// Ready-made choices, then the last visit results and working hours you typed, as one-tap buttons.
+enum VisitRecents {
+    static let results = ["قائمة", "مغلقة", "غير قائمة", "مخالفة"]
+    static let workingHours = ["24/7", "9 am to 5 pm"]
+
+    /// The ready-made choices first, then your own recent ones (no repeats).
+    static func choices(_ key: String, fixed: [String]) -> [String] {
+        fixed + list(key).filter { !fixed.contains($0) }
+    }
+
+    static func list(_ key: String) -> [String] {
+        UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
+
+    static func remember(_ value: String, key: String) {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        let list = [value] + list(key).filter { $0 != value }
+        UserDefaults.standard.set(Array(list.prefix(6)), forKey: key)
+    }
+}
+
+// MARK: - Saved for each PDF
+
+enum VisitStore {
+    private static var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let url = base.appendingPathComponent("VisitInfo", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private static func file(for pdf: URL) -> URL {
+        folder.appendingPathComponent(pdf.lastPathComponent + ".json")
+    }
+
+    static func load(for pdf: URL) -> VisitInfo? {
+        guard let data = try? Data(contentsOf: file(for: pdf)),
+              let info = try? JSONDecoder().decode(VisitInfo.self, from: data),
+              !info.isEmpty else { return nil }
+        return info
+    }
+
+    static func save(_ info: VisitInfo, for pdf: URL) {
+        guard !info.isEmpty, let data = try? JSONEncoder().encode(info) else {
+            delete(for: pdf)
+            return
+        }
+        try? data.write(to: file(for: pdf), options: .atomic)
+    }
+
+    static func delete(for pdf: URL) {
+        try? FileManager.default.removeItem(at: file(for: pdf))
+    }
+
+    /// The PDF was renamed.
+    static func move(from old: URL, to new: URL) {
+        guard old != new else { return }
+        try? FileManager.default.removeItem(at: file(for: new))
+        try? FileManager.default.moveItem(at: file(for: old), to: file(for: new))
+    }
+
+    /// Forgets the details of PDFs that are gone (deleted or renamed in the Files app).
+    static func removeOrphans(keeping pdfs: [URL]) {
+        let keep = Set(pdfs.map { $0.lastPathComponent + ".json" })
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where !keep.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+}
+
+// MARK: - Visit Details sheet
+
+struct VisitInfoSheet: View {
+    let url: URL
+    /// When the first photo was taken: the starting visit time.
+    let takenAt: Date
+    var onClose: () -> Void
+    @State private var info = VisitInfo()
+    @State private var copied: String?
+    @State private var sharing = false
+    @FocusState private var focus: Field?
+
+    enum Field: CaseIterable { case result, name, id, phone, crName, cr, hours }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                // One list, in the order you fill it in. The words are only shown while a box is empty.
+                Section {
+                    field("Visit Result", text: $info.result, field: .result)
+                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
+                    HStack {
+                        DatePicker("Visit Time",
+                                   selection: Binding(get: { info.visitTime ?? takenAt },
+                                                      set: { info.visitTime = $0 }),
+                                   displayedComponents: .hourAndMinute)
+                            .foregroundStyle(.secondary)
+                            .environment(\.locale, Locale(identifier: "en_US_POSIX"))
+                        copyButton(info.timeText, label: "Visit Time")
+                    }
+                    field("Name", text: $info.name, field: .name)
+                    field("Personal ID", text: $info.personalID, field: .id)
+                    field("Phone", text: $info.phone, field: .phone)
+                    field("CR Name", text: $info.crName, field: .crName)
+                    field("CR Number", text: $info.crNumber, field: .cr)
+                    field("Working Hours", text: $info.workingHours, field: .hours)
+                    recents(Keys.recentWorkingHours, fixed: VisitRecents.workingHours, current: info.workingHours) { info.workingHours = $0 }
+                }
+                .glassRow()
+
+                Section {
+                    Button { copy(info.text, label: "All details") } label: {
+                        Label("Copy All Details", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        // WhatsApp drops text sent with a file, so the details are copied instead:
+                        // paste them in the chat after the PDF.
+                        copy(info.text, label: "Details")
+                        sharing = true
+                    } label: {
+                        Label("Share PDF and Copy Details", systemImage: "square.and.arrow.up")
+                    }
+                    ShareLink(item: info.text) {
+                        Label("Share Details Only", systemImage: "text.bubble")
+                    }
+                }
+                .disabled(info.isEmpty)
+                .glassRow()
+
+                if !info.isEmpty {
+                    Section {
+                        Button("Clear Details", role: .destructive) {
+                            info = VisitInfo()
+                            info.visitTime = takenAt
+                            Haptics.tap()
+                        }
+                    }
+                    .glassRow()
+                }
+            }
+            .navigationTitle("Visit Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { saveAndClose() }.bold()
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(focus == .hours ? "Done" : "Next") { next() }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let copied {
+                    Text("\(copied) copied")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .glass(Capsule())
+                        .padding(.bottom, 24)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .sheet(isPresented: $sharing) {
+                ActivitySheet(items: [url])
+                    .presentationDetents([.medium, .large])
+            }
+            .onChange(of: info) { _, new in VisitStore.save(new, for: url) }
+            .onAppear {
+                info = VisitStore.load(for: url) ?? VisitInfo()
+                if info.visitTime == nil { info.visitTime = takenAt }
+                if info.isEmpty { focus = .result }
+            }
+            .onDisappear(perform: rememberRecents)
+        }
+        .glassSheet()
+    }
+
+    // MARK: Rows
+
+    private func field(_ title: String, text: Binding<String>, field: Field) -> some View {
+        let keyboard: UIKeyboardType = field == .id ? .numberPad : (field == .phone ? .phonePad : (field == .cr ? .numbersAndPunctuation : .default))
+        let contentType: UITextContentType? = field == .name ? .name : (field == .phone ? .telephoneNumber : nil)
+        let numbersOnly = field == .id || field == .phone
+        return HStack {
+            TextField(title, text: text, axis: field == .result ? .vertical : .horizontal)
+                .lineLimit(field == .result ? 1...4 : 1...1)
+                .keyboardType(keyboard)
+                .textContentType(contentType)
+                .autocorrectionDisabled(field != .result)
+                .focused($focus, equals: field)
+                .submitLabel(field == .hours ? .done : .next)
+                .onSubmit(next)
+                .onChange(of: text.wrappedValue) { _, value in
+                    // Numbers are always 0–9, so websites accept them.
+                    let clean = numbersOnly ? VisitInfo.digits(value)
+                    : field == .cr ? VisitInfo.crDigits(value) : VisitInfo.westernDigits(value)
+                    if clean != value { text.wrappedValue = clean }
+                }
+            copyButton(text.wrappedValue, label: title)
+        }
+    }
+
+    @ViewBuilder
+    private func copyButton(_ value: String, label: String) -> some View {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !value.isEmpty {
+            Button { copy(value, label: label) } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Copy \(label)")
+        }
+    }
+
+    /// Choices as small buttons: tap one to fill the box. The one in the box is yellow.
+    @ViewBuilder
+    private func recents(_ key: String, fixed: [String], current: String, pick: @escaping (String) -> Void) -> some View {
+        let choices = VisitRecents.choices(key, fixed: fixed)
+        let chosen = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !choices.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(choices, id: \.self) { choice in
+                        Button {
+                            pick(choice)
+                            Haptics.tick()
+                        } label: {
+                            Text(choice)
+                                .font(.footnote.weight(choice == chosen ? .bold : .regular))
+                                .lineLimit(1)
+                                .foregroundStyle(choice == chosen ? Color.black : Color.accentColor)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(choice == chosen ? Color.yellow : Color.white.opacity(0.12)))
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private func next() {
+        let all = Field.allCases
+        if let focus, let i = all.firstIndex(of: focus), i + 1 < all.count {
+            self.focus = all[i + 1]
+        } else {
+            focus = nil
+        }
+    }
+
+    private func copy(_ text: String, label: String) {
+        guard !text.isEmpty else { return }
+        UIPasteboard.general.string = text
+        Haptics.tap()
+        withAnimation { copied = label }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            withAnimation { if copied == label { copied = nil } }
+        }
+    }
+
+    private func rememberRecents() {
+        VisitRecents.remember(info.result, key: Keys.recentVisitResults)
+        VisitRecents.remember(info.workingHours, key: Keys.recentWorkingHours)
+    }
+
+    private func saveAndClose() {
+        VisitStore.save(info, for: url)
+        rememberRecents()
+        onClose()
+    }
+}
+
+// MARK: - Sharing a PDF that has Visit Details
+
+/// PDFs being shared from Your PDFs (one, or several from Select).
+struct SharedPDF: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+}
+
+/// A short message at the top of Your PDFs (like "Details copied").
+struct TopToast: View {
+    let text: String
+    var body: some View {
+        Label(text, systemImage: "doc.on.clipboard")
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glass(Capsule())
+            .padding(.top, 8)
+            .padding(.horizontal, 16)
+            .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+// MARK: - System share sheet
+
+/// The system share sheet, which can tell us when sharing finished (ShareLink can't).
+struct ActivitySheet: UIViewControllerRepresentable {
+    let items: [Any]
+    /// Called with true when something was shared, false when cancelled.
+    var onFinish: (Bool) -> Void = { _ in }
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.5 — Visit Details
+- **Visit Details for each PDF.** In Your PDFs, open a PDF and tap the person button (or press and hold a PDF → Visit Details). Fill in the **visit result, visit time, name, personal ID, phone, CR name, CR number and working hours**, all in one simple list. They're kept with the PDF but **not printed in it**.
+- **Visit Time is filled in for you** with the time of the PDF's first photo. Change it if you need to.
+- **One-tap choices.** Visit Result offers **قائمة, مغلقة, غير قائمة, مخالفة**, and Working Hours offers **24/7** and **9 am to 5 pm**, followed by your own recent answers. The choice in the box is yellow.
+- **Copy, don't retype.** Copy any detail with its copy button, or all of them at once. Each detail is on its own line, in the same order as the list, and numbers are always 0–9.
+- **Sharing copies the details for you.** WhatsApp drops text sent with a file, so when you share a PDF that has Visit Details (from inside it, by pressing and holding it, or from Select), the details are copied. Send the PDF, then Paste in the chat. With several PDFs, each one's details are copied under its name.
+- PDFs with details show a small yellow person badge.
+
 ## 4.4
 - **Fix: sideways selfies come out upright.** Photos taken with the front camera while holding the iPhone sideways were saved upside down. They're upright now, like photos from the back camera.
 

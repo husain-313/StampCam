@@ -435,6 +435,7 @@ enum FileStore {
     static func delete(_ file: PDFFile) {
         try? FileManager.default.removeItem(at: file.url)
         PDFText.delete(for: file.url)
+        VisitStore.delete(for: file.url)
     }
 
     /// A name phones, computers and websites accept: no characters that can't be in a file
@@ -481,6 +482,7 @@ enum FileStore {
         do {
             try FileManager.default.moveItem(at: url, to: target)
             PDFText.move(from: url, to: target)
+            VisitStore.move(from: url, to: target)
             return target
         } catch {
             return nil
