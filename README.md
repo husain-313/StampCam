@@ -59,7 +59,7 @@ StampCam is a simple iPhone camera that turns your photos into a single PDF, wit
 - Select several (or all) at once to share, save a copy to the Files app or delete
 - Each PDF shows its name, the time of its first photo and the date
 - Add more photos to the end of a PDF you already made
-- **Visit Details:** keep the visit time, CR name (always the PDF's name), the personal ID, name and phone of the person you met, working hours, visit result and CR number with each PDF (not printed in it). Numbers and words take turns, so pasting is easy. Copy them with one tap, each with its title (like "CR Number: 123401"); sharing a PDF copies them for you, ready to paste in WhatsApp
+- **Visit Details:** keep the visit time, CR name (always the PDF's name), the personal ID, name, phone and nationality of the person you met, working hours, visit result and CR number with each PDF (not printed in it). Numbers and words take turns, so pasting is easy. Copy them with one tap, each with its Arabic title (like "رقم السجل: 123401"); sharing a PDF copies them for you, ready to paste in WhatsApp
 - Stamped photos are also saved to a StampCam album in Photos (you can turn this off)
 - Also available in the **Files** app under *On My iPhone › StampCam*
 

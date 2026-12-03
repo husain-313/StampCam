@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.8 — Visit Details in Arabic
+- **Copied details are in Arabic.** Copy All and sharing now give titles like "وقت الزيارة: 11:02 م" and "رقم السجل: 123401", one per line, so the person you send them to reads everything in one language. They're in an easy reading order: visit time and result first, then the place (CR name, CR number, working hours), then the person you met (name, personal ID, phone). The list in the app keeps its order. Numbers stay 0–9, and the copy button next to a single detail still copies just the value.
+- **New: Nationality.** Visit Details has a Nationality box, after Phone. The ones you typed before show up as one-tap choices. In the copied details it comes after the name.
+- **Working Hours choice in Arabic.** "9 am to 5 pm" is now **9 صباحاً - 5 مساءً**, also in PDFs that already had it.
+
 ## 4.7 — Visit Details with titles
 - **Each detail has its title.** Copied and shared details now read like "Visit Time: 11:02 PM" and "CR Number: 123401", one per line, so anyone reading them knows which number is which. The copy button next to a single detail still copies just the value.
 - **Establishment Name is now CR Name.** They were the same thing, so there is one box: CR Name, which follows the PDF's name. Rename the PDF to change it. The new order is Visit Time, CR Name, Personal ID, Name, Working Hours, Visit Result, Phone, CR Number.

@@ -15,6 +15,8 @@ struct VisitInfo: Codable, Equatable {
     var name: String = ""
     var personalID: String = ""
     var phone: String = ""
+    /// The nationality of the person you met (since 4.8).
+    var nationality: String = ""
     /// The place's commercial registration (CR): its name and number, like 12345-1.
     var crName: String = ""
     var crNumber: String = ""
@@ -30,13 +32,14 @@ struct VisitInfo: Codable, Equatable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         personalID = try c.decodeIfPresent(String.self, forKey: .personalID) ?? ""
         phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
+        nationality = try c.decodeIfPresent(String.self, forKey: .nationality) ?? ""
         crName = try c.decodeIfPresent(String.self, forKey: .crName) ?? ""
         crNumber = try c.decodeIfPresent(String.self, forKey: .crNumber) ?? ""
-        workingHours = try c.decodeIfPresent(String.self, forKey: .workingHours) ?? ""
+        workingHours = VisitRecents.arabicHours(try c.decodeIfPresent(String.self, forKey: .workingHours) ?? "")
     }
 
     /// The things you typed. The visit time alone doesn't count: it's filled in for you.
-    private var typed: [String] { [result, name, personalID, phone, crName, crNumber, workingHours] }
+    private var typed: [String] { [result, name, personalID, phone, nationality, crName, crNumber, workingHours] }
 
     var isEmpty: Bool {
         typed.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -51,19 +54,25 @@ struct VisitInfo: Codable, Equatable {
 
     var timeText: String { visitTime.map { VisitInfo.timeFormat.string(from: $0) } ?? "" }
 
+    /// The visit time for the Arabic text: "11:02 م" (ص in the morning). Digits stay 0–9.
+    var arabicTimeText: String {
+        timeText.replacingOccurrences(of: "AM", with: "ص").replacingOccurrences(of: "PM", with: "م")
+    }
+
     /// The CR name is the PDF's name (see `placeName(for:)`). A PDF still named after its time
     /// falls back to a CR name typed before 4.7, when it had its own box.
     func crNameText(place: String) -> String {
         place.isEmpty ? crName.trimmingCharacters(in: .whitespacesAndNewlines) : place
     }
 
-    /// One detail per line, each with its title ("CR Number: 123401"), in the order of the form.
-    /// Numbers and words take turns, so two numbers are never next to each other.
+    /// One detail per line, each with its Arabic title ("رقم السجل: 123401").
+    /// Arabic since 4.8, because the people the details are sent to read Arabic. The order is for
+    /// reading, not the form's: the visit (time, result), then the place, then the person met.
     /// `place` is the PDF's name (see `placeName(for:)`).
     func text(place: String) -> String {
-        [("Visit Time", timeText), ("CR Name", crNameText(place: place)), ("Personal ID", personalID),
-         ("Name", name), ("Working Hours", workingHours), ("Visit Result", result),
-         ("Phone", phone), ("CR Number", crNumber)]
+        [("وقت الزيارة", arabicTimeText), ("نتيجة الزيارة", result),
+         ("اسم السجل", crNameText(place: place)), ("رقم السجل", crNumber), ("ساعات العمل", workingHours),
+         ("الاسم", name), ("الجنسية", nationality), ("الرقم الشخصي", personalID), ("الهاتف", phone)]
             .map { ($0.0, $0.1.trimmingCharacters(in: .whitespacesAndNewlines)) }
             .filter { !$0.1.isEmpty }
             .map { "\($0.0): \($0.1)" }
@@ -103,7 +112,12 @@ struct VisitInfo: Codable, Equatable {
 /// Ready-made choices, then the last visit results and working hours you typed, as one-tap buttons.
 enum VisitRecents {
     static let results = ["قائمة", "مغلقة", "غير قائمة", "مخالفة"]
-    static let workingHours = ["24/7", "9 am to 5 pm"]
+    static let workingHours = ["24/7", "9 صباحاً - 5 مساءً"]
+
+    /// Before 4.8 this choice was in English. It turns into the Arabic one.
+    static func arabicHours(_ hours: String) -> String {
+        hours.trimmingCharacters(in: .whitespacesAndNewlines) == "9 am to 5 pm" ? "9 صباحاً - 5 مساءً" : hours
+    }
 
     /// The ready-made choices first, then your own recent ones (no repeats).
     static func choices(_ key: String, fixed: [String]) -> [String] {
@@ -111,7 +125,10 @@ enum VisitRecents {
     }
 
     static func list(_ key: String) -> [String] {
-        UserDefaults.standard.stringArray(forKey: key) ?? []
+        var seen = Set<String>()
+        return (UserDefaults.standard.stringArray(forKey: key) ?? [])
+            .map { key == Keys.recentWorkingHours ? arabicHours($0) : $0 }
+            .filter { seen.insert($0).inserted }
     }
 
     static func remember(_ value: String, key: String) {
@@ -186,7 +203,7 @@ struct VisitInfoSheet: View {
     /// The CR name: the PDF's name.
     private var place: String { info.crNameText(place: VisitInfo.placeName(for: url)) }
 
-    enum Field: CaseIterable { case id, name, hours, result, phone, cr }
+    enum Field: CaseIterable { case id, name, hours, result, phone, nationality, cr }
 
     var body: some View {
         NavigationStack {
@@ -218,6 +235,9 @@ struct VisitInfoSheet: View {
                     field("Visit Result", text: $info.result, field: .result)
                     recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     field("Phone", text: $info.phone, field: .phone)
+                    // Between the phone and the CR number, so two numbers are never next to each other.
+                    field("Nationality", text: $info.nationality, field: .nationality)
+                    recents(Keys.recentNationalities, fixed: [], current: info.nationality) { info.nationality = $0 }
                     field("CR Number", text: $info.crNumber, field: .cr)
                 }
                 .glassRow()
@@ -378,6 +398,7 @@ struct VisitInfoSheet: View {
     private func rememberRecents() {
         VisitRecents.remember(info.result, key: Keys.recentVisitResults)
         VisitRecents.remember(info.workingHours, key: Keys.recentWorkingHours)
+        VisitRecents.remember(info.nationality, key: Keys.recentNationalities)
     }
 
     private func saveAndClose() {
