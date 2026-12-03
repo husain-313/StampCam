@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.7 — Visit Details with titles
+- **Each detail has its title.** Copied and shared details now read like "Visit Time: 11:02 PM" and "CR Number: 123401", one per line, so anyone reading them knows which number is which. The copy button next to a single detail still copies just the value.
+- **Establishment Name is now CR Name.** They were the same thing, so there is one box: CR Name, which follows the PDF's name. Rename the PDF to change it. The new order is Visit Time, CR Name, Personal ID, Name, Working Hours, Visit Result, Phone, CR Number.
+
 ## 4.6 — Easier-to-copy Visit Details
 - **New order, easier to copy.** Visit Details now go: Visit Time, Establishment Name, Personal ID, Name, Working Hours, Visit Result, Phone, CR Name, CR Number. Numbers and words take turns, so you never paste the wrong number into the wrong box. Copied details use the same order.
 - **Establishment Name follows the PDF's name.** Rename the PDF and the establishment name changes with it. A PDF still named after its time (like 5:17 PM) has no establishment name yet.

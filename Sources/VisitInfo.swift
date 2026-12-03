@@ -51,17 +51,26 @@ struct VisitInfo: Codable, Equatable {
 
     var timeText: String { visitTime.map { VisitInfo.timeFormat.string(from: $0) } ?? "" }
 
-    /// One value per line, in the order of the form, so each one is easy to copy on a computer.
+    /// The CR name is the PDF's name (see `placeName(for:)`). A PDF still named after its time
+    /// falls back to a CR name typed before 4.7, when it had its own box.
+    func crNameText(place: String) -> String {
+        place.isEmpty ? crName.trimmingCharacters(in: .whitespacesAndNewlines) : place
+    }
+
+    /// One detail per line, each with its title ("CR Number: 123401"), in the order of the form.
     /// Numbers and words take turns, so two numbers are never next to each other.
-    /// `place` is the establishment name: the PDF's name (see `placeName(for:)`).
+    /// `place` is the PDF's name (see `placeName(for:)`).
     func text(place: String) -> String {
-        [timeText, place, personalID, name, workingHours, result, phone, crName, crNumber]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        [("Visit Time", timeText), ("CR Name", crNameText(place: place)), ("Personal ID", personalID),
+         ("Name", name), ("Working Hours", workingHours), ("Visit Result", result),
+         ("Phone", phone), ("CR Number", crNumber)]
+            .map { ($0.0, $0.1.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .filter { !$0.1.isEmpty }
+            .map { "\($0.0): \($0.1)" }
             .joined(separator: "\n")
     }
 
-    /// The establishment name is the PDF's name, so renaming the PDF changes it too.
+    /// The CR name is the PDF's name, so renaming the PDF changes it too.
     /// A PDF still named after its time (like "5:17 PM" or "5:17 PM 2") has no name yet.
     static func placeName(for pdf: URL) -> String {
         let name = pdf.deletingPathExtension().lastPathComponent
@@ -174,10 +183,10 @@ struct VisitInfoSheet: View {
     @State private var copied: String?
     @State private var sharing = false
     @FocusState private var focus: Field?
-    /// The establishment name, from the PDF's name.
-    private var place: String { VisitInfo.placeName(for: url) }
+    /// The CR name: the PDF's name.
+    private var place: String { info.crNameText(place: VisitInfo.placeName(for: url)) }
 
-    enum Field: CaseIterable { case id, name, hours, result, phone, crName, cr }
+    enum Field: CaseIterable { case id, name, hours, result, phone, cr }
 
     var body: some View {
         NavigationStack {
@@ -196,11 +205,11 @@ struct VisitInfoSheet: View {
                     }
                     // Always the PDF's name: rename the PDF to change it.
                     HStack {
-                        Text(place.isEmpty ? "Establishment Name (rename the PDF)" : place)
+                        Text(place.isEmpty ? "CR Name (rename the PDF)" : place)
                             .foregroundStyle(place.isEmpty ? .secondary : .primary)
                             .lineLimit(2)
                         Spacer()
-                        copyButton(place, label: "Establishment Name")
+                        copyButton(place, label: "CR Name")
                     }
                     field("Personal ID", text: $info.personalID, field: .id)
                     field("Name", text: $info.name, field: .name)
@@ -209,7 +218,6 @@ struct VisitInfoSheet: View {
                     field("Visit Result", text: $info.result, field: .result)
                     recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     field("Phone", text: $info.phone, field: .phone)
-                    field("CR Name", text: $info.crName, field: .crName)
                     field("CR Number", text: $info.crNumber, field: .cr)
                 }
                 .glassRow()

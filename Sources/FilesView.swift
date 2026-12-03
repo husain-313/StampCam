@@ -190,7 +190,7 @@ struct FilesView: View {
             VisitStore.load(for: url).map { (url, $0) }
         }
         if !details.isEmpty {
-            // Each PDF's details start with its establishment name (its PDF name). With several PDFs,
+            // Each PDF's details include its CR name (its PDF name). With several PDFs,
             // one still named after its time gets that name on top, so you can tell them apart.
             UIPasteboard.general.string = details.map { url, info in
                 let place = VisitInfo.placeName(for: url)
