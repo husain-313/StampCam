@@ -190,10 +190,15 @@ struct FilesView: View {
             VisitStore.load(for: url).map { (url, $0) }
         }
         if !details.isEmpty {
-            UIPasteboard.general.string = details.count == 1
-                ? details[0].1.text
-                : details.map { "\($0.0.deletingPathExtension().lastPathComponent)\n\($0.1.text)" }
-                    .joined(separator: "\n\n")
+            // Each PDF's details start with its establishment name (its PDF name). With several PDFs,
+            // one still named after its time gets that name on top, so you can tell them apart.
+            UIPasteboard.general.string = details.map { url, info in
+                let place = VisitInfo.placeName(for: url)
+                let text = info.text(place: place)
+                return place.isEmpty && details.count > 1
+                    ? "\(url.deletingPathExtension().lastPathComponent)\n\(text)" : text
+            }
+            .joined(separator: "\n\n")
             show("Visit details copied")
         }
         sharing = SharedPDF(urls: urls)
