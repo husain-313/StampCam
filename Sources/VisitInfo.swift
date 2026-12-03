@@ -21,6 +21,8 @@ struct VisitInfo: Codable, Equatable {
     var crName: String = ""
     var crNumber: String = ""
     var workingHours: String = ""
+    /// How many people work at the place (since 4.9).
+    var workers: String = ""
 
     init() {}
 
@@ -35,11 +37,12 @@ struct VisitInfo: Codable, Equatable {
         nationality = try c.decodeIfPresent(String.self, forKey: .nationality) ?? ""
         crName = try c.decodeIfPresent(String.self, forKey: .crName) ?? ""
         crNumber = try c.decodeIfPresent(String.self, forKey: .crNumber) ?? ""
+        workers = try c.decodeIfPresent(String.self, forKey: .workers) ?? ""
         workingHours = VisitRecents.arabicHours(try c.decodeIfPresent(String.self, forKey: .workingHours) ?? "")
     }
 
     /// The things you typed. The visit time alone doesn't count: it's filled in for you.
-    private var typed: [String] { [result, name, personalID, phone, nationality, crName, crNumber, workingHours] }
+    private var typed: [String] { [result, name, personalID, phone, nationality, crName, crNumber, workingHours, workers] }
 
     var isEmpty: Bool {
         typed.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -71,7 +74,7 @@ struct VisitInfo: Codable, Equatable {
     /// `place` is the PDF's name (see `placeName(for:)`).
     func text(place: String) -> String {
         [("وقت الزيارة", arabicTimeText), ("نتيجة الزيارة", result),
-         ("اسم السجل", crNameText(place: place)), ("رقم السجل", crNumber), ("ساعات العمل", workingHours),
+         ("اسم السجل", crNameText(place: place)), ("رقم السجل", crNumber), ("ساعات العمل", workingHours), ("عدد العمال", workers),
          ("الاسم", name), ("الجنسية", nationality), ("الرقم الشخصي", personalID), ("الهاتف", phone)]
             .map { ($0.0, $0.1.trimmingCharacters(in: .whitespacesAndNewlines)) }
             .filter { !$0.1.isEmpty }
@@ -203,13 +206,13 @@ struct VisitInfoSheet: View {
     /// The CR name: the PDF's name.
     private var place: String { info.crNameText(place: VisitInfo.placeName(for: url)) }
 
-    enum Field: CaseIterable { case id, name, hours, result, phone, nationality, cr }
+    enum Field: CaseIterable { case result, cr, hours, workers, name, nationality, id, phone }
 
     var body: some View {
         NavigationStack {
             Form {
-                // One list, in the order you fill it in. The words are only shown while a box is empty.
-                // Numbers and words take turns, so two numbers are never next to each other.
+                // One list, in the same order as the copied details (since 4.9): the visit, the place,
+                // then the person you met. The words are only shown while a box is empty.
                 Section {
                     HStack {
                         DatePicker("Visit Time",
@@ -220,6 +223,8 @@ struct VisitInfoSheet: View {
                             .environment(\.locale, Locale(identifier: "en_US_POSIX"))
                         copyButton(info.timeText, label: "Visit Time")
                     }
+                    field("Visit Result", text: $info.result, field: .result)
+                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     // Always the PDF's name: rename the PDF to change it.
                     HStack {
                         Text(place.isEmpty ? "CR Name (rename the PDF)" : place)
@@ -228,17 +233,15 @@ struct VisitInfoSheet: View {
                         Spacer()
                         copyButton(place, label: "CR Name")
                     }
-                    field("Personal ID", text: $info.personalID, field: .id)
-                    field("Name", text: $info.name, field: .name)
+                    field("CR Number", text: $info.crNumber, field: .cr)
                     field("Working Hours", text: $info.workingHours, field: .hours)
                     recents(Keys.recentWorkingHours, fixed: VisitRecents.workingHours, current: info.workingHours) { info.workingHours = $0 }
-                    field("Visit Result", text: $info.result, field: .result)
-                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
-                    field("Phone", text: $info.phone, field: .phone)
-                    // Between the phone and the CR number, so two numbers are never next to each other.
+                    field("Number of Workers", text: $info.workers, field: .workers)
+                    field("Name", text: $info.name, field: .name)
                     field("Nationality", text: $info.nationality, field: .nationality)
                     recents(Keys.recentNationalities, fixed: [], current: info.nationality) { info.nationality = $0 }
-                    field("CR Number", text: $info.crNumber, field: .cr)
+                    field("Personal ID", text: $info.personalID, field: .id)
+                    field("Phone", text: $info.phone, field: .phone)
                 }
                 .glassRow()
 
@@ -280,7 +283,7 @@ struct VisitInfoSheet: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button(focus == .cr ? "Done" : "Next") { next() }
+                    Button(focus == .phone ? "Done" : "Next") { next() }
                 }
             }
             .overlay(alignment: .bottom) {
@@ -302,7 +305,7 @@ struct VisitInfoSheet: View {
             .onAppear {
                 info = VisitStore.load(for: url) ?? VisitInfo()
                 if info.visitTime == nil { info.visitTime = takenAt }
-                if info.isEmpty { focus = .id }
+                if info.isEmpty { focus = .result }
             }
             .onDisappear(perform: rememberRecents)
         }
@@ -312,9 +315,9 @@ struct VisitInfoSheet: View {
     // MARK: Rows
 
     private func field(_ title: String, text: Binding<String>, field: Field) -> some View {
-        let keyboard: UIKeyboardType = field == .id ? .numberPad : (field == .phone ? .phonePad : (field == .cr ? .numbersAndPunctuation : .default))
+        let keyboard: UIKeyboardType = field == .id || field == .workers ? .numberPad : (field == .phone ? .phonePad : (field == .cr ? .numbersAndPunctuation : .default))
         let contentType: UITextContentType? = field == .name ? .name : (field == .phone ? .telephoneNumber : nil)
-        let numbersOnly = field == .id || field == .phone
+        let numbersOnly = field == .id || field == .phone || field == .workers
         return HStack {
             TextField(title, text: text, axis: field == .result ? .vertical : .horizontal)
                 .lineLimit(field == .result ? 1...4 : 1...1)
@@ -322,7 +325,7 @@ struct VisitInfoSheet: View {
                 .textContentType(contentType)
                 .autocorrectionDisabled(field != .result)
                 .focused($focus, equals: field)
-                .submitLabel(field == .cr ? .done : .next)
+                .submitLabel(field == .phone ? .done : .next)
                 .onSubmit(next)
                 .onChange(of: text.wrappedValue) { _, value in
                     // Numbers are always 0–9, so websites accept them.

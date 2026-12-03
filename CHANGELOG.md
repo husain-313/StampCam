@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.9 — Number of Workers
+- **New: Number of Workers.** Visit Details has a box for how many people work at the place. In the copied details it comes after the working hours, as "عدد العمال".
+- **The list follows the copied details.** The boxes are now in the same order as the details you copy: Visit Time, Visit Result, CR Name, CR Number, Working Hours, Number of Workers, Name, Nationality, Personal ID, Phone.
+
 ## 4.8 — Visit Details in Arabic
 - **Copied details are in Arabic.** Copy All and sharing now give titles like "وقت الزيارة: 11:02 م" and "رقم السجل: 123401", one per line, so the person you send them to reads everything in one language. They're in an easy reading order: visit time and result first, then the place (CR name, CR number, working hours), then the person you met (name, personal ID, phone). The list in the app keeps its order. Numbers stay 0–9, and the copy button next to a single detail still copies just the value.
 - **New: Nationality.** Visit Details has a Nationality box, after Phone. The ones you typed before show up as one-tap choices. In the copied details it comes after the name.
