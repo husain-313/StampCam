@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.9.1 — Write the workers your way
+- **Number of Workers takes words too.** Write it the way you need, like **11 عامل و12 عاملة** or **11 male 12 female**. Before, only digits were kept, so "11 male 12 female" became 1112. Arabic digits still turn into 0–9.
+
 ## 4.9 — Number of Workers
 - **New: Number of Workers.** Visit Details has a box for how many people work at the place. In the copied details it comes after the working hours, as "عدد العمال".
 - **The list follows the copied details.** The boxes are now in the same order as the details you copy: Visit Time, Visit Result, CR Name, CR Number, Working Hours, Number of Workers, Name, Nationality, Personal ID, Phone.

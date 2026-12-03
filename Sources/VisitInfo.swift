@@ -21,7 +21,7 @@ struct VisitInfo: Codable, Equatable {
     var crName: String = ""
     var crNumber: String = ""
     var workingHours: String = ""
-    /// How many people work at the place (since 4.9).
+    /// How many people work at the place (since 4.9), as you write it, like "11 عامل و12 عاملة".
     var workers: String = ""
 
     init() {}
@@ -315,9 +315,9 @@ struct VisitInfoSheet: View {
     // MARK: Rows
 
     private func field(_ title: String, text: Binding<String>, field: Field) -> some View {
-        let keyboard: UIKeyboardType = field == .id || field == .workers ? .numberPad : (field == .phone ? .phonePad : (field == .cr ? .numbersAndPunctuation : .default))
+        let keyboard: UIKeyboardType = field == .id ? .numberPad : (field == .phone ? .phonePad : (field == .cr ? .numbersAndPunctuation : .default))
         let contentType: UITextContentType? = field == .name ? .name : (field == .phone ? .telephoneNumber : nil)
-        let numbersOnly = field == .id || field == .phone || field == .workers
+        let numbersOnly = field == .id || field == .phone
         return HStack {
             TextField(title, text: text, axis: field == .result ? .vertical : .horizontal)
                 .lineLimit(field == .result ? 1...4 : 1...1)
