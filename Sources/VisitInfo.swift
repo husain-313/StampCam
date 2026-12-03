@@ -51,13 +51,22 @@ struct VisitInfo: Codable, Equatable {
 
     var timeText: String { visitTime.map { VisitInfo.timeFormat.string(from: $0) } ?? "" }
 
-    /// One value per line, in the order of the form (result, time, name, personal ID, phone,
-    /// CR name, CR number, working hours), so each one is easy to copy on a computer.
-    var text: String {
-        [result, timeText, name, personalID, phone, crName, crNumber, workingHours]
+    /// One value per line, in the order of the form, so each one is easy to copy on a computer.
+    /// Numbers and words take turns, so two numbers are never next to each other.
+    /// `place` is the establishment name: the PDF's name (see `placeName(for:)`).
+    func text(place: String) -> String {
+        [timeText, place, personalID, name, workingHours, result, phone, crName, crNumber]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
+    }
+
+    /// The establishment name is the PDF's name, so renaming the PDF changes it too.
+    /// A PDF still named after its time (like "5:17 PM" or "5:17 PM 2") has no name yet.
+    static func placeName(for pdf: URL) -> String {
+        let name = pdf.deletingPathExtension().lastPathComponent
+        let isTime = name.range(of: #"^\d{1,2}[: ]\d{2}\s?(AM|PM|am|pm)( \d+)?$"#, options: .regularExpression) != nil
+        return isTime ? "" : name
     }
 
     /// Arabic digits (٠–٩) become 0–9, so websites accept the numbers. Other text stays.
@@ -165,16 +174,17 @@ struct VisitInfoSheet: View {
     @State private var copied: String?
     @State private var sharing = false
     @FocusState private var focus: Field?
+    /// The establishment name, from the PDF's name.
+    private var place: String { VisitInfo.placeName(for: url) }
 
-    enum Field: CaseIterable { case result, name, id, phone, crName, cr, hours }
+    enum Field: CaseIterable { case id, name, hours, result, phone, crName, cr }
 
     var body: some View {
         NavigationStack {
             Form {
                 // One list, in the order you fill it in. The words are only shown while a box is empty.
+                // Numbers and words take turns, so two numbers are never next to each other.
                 Section {
-                    field("Visit Result", text: $info.result, field: .result)
-                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     HStack {
                         DatePicker("Visit Time",
                                    selection: Binding(get: { info.visitTime ?? takenAt },
@@ -184,29 +194,39 @@ struct VisitInfoSheet: View {
                             .environment(\.locale, Locale(identifier: "en_US_POSIX"))
                         copyButton(info.timeText, label: "Visit Time")
                     }
-                    field("Name", text: $info.name, field: .name)
+                    // Always the PDF's name: rename the PDF to change it.
+                    HStack {
+                        Text(place.isEmpty ? "Establishment Name (rename the PDF)" : place)
+                            .foregroundStyle(place.isEmpty ? .secondary : .primary)
+                            .lineLimit(2)
+                        Spacer()
+                        copyButton(place, label: "Establishment Name")
+                    }
                     field("Personal ID", text: $info.personalID, field: .id)
+                    field("Name", text: $info.name, field: .name)
+                    field("Working Hours", text: $info.workingHours, field: .hours)
+                    recents(Keys.recentWorkingHours, fixed: VisitRecents.workingHours, current: info.workingHours) { info.workingHours = $0 }
+                    field("Visit Result", text: $info.result, field: .result)
+                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     field("Phone", text: $info.phone, field: .phone)
                     field("CR Name", text: $info.crName, field: .crName)
                     field("CR Number", text: $info.crNumber, field: .cr)
-                    field("Working Hours", text: $info.workingHours, field: .hours)
-                    recents(Keys.recentWorkingHours, fixed: VisitRecents.workingHours, current: info.workingHours) { info.workingHours = $0 }
                 }
                 .glassRow()
 
                 Section {
-                    Button { copy(info.text, label: "All details") } label: {
+                    Button { copy(info.text(place: place), label: "All details") } label: {
                         Label("Copy All Details", systemImage: "doc.on.doc")
                     }
                     Button {
                         // WhatsApp drops text sent with a file, so the details are copied instead:
                         // paste them in the chat after the PDF.
-                        copy(info.text, label: "Details")
+                        copy(info.text(place: place), label: "Details")
                         sharing = true
                     } label: {
                         Label("Share PDF and Copy Details", systemImage: "square.and.arrow.up")
                     }
-                    ShareLink(item: info.text) {
+                    ShareLink(item: info.text(place: place)) {
                         Label("Share Details Only", systemImage: "text.bubble")
                     }
                 }
@@ -232,7 +252,7 @@ struct VisitInfoSheet: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button(focus == .hours ? "Done" : "Next") { next() }
+                    Button(focus == .cr ? "Done" : "Next") { next() }
                 }
             }
             .overlay(alignment: .bottom) {
@@ -254,7 +274,7 @@ struct VisitInfoSheet: View {
             .onAppear {
                 info = VisitStore.load(for: url) ?? VisitInfo()
                 if info.visitTime == nil { info.visitTime = takenAt }
-                if info.isEmpty { focus = .result }
+                if info.isEmpty { focus = .id }
             }
             .onDisappear(perform: rememberRecents)
         }
@@ -274,7 +294,7 @@ struct VisitInfoSheet: View {
                 .textContentType(contentType)
                 .autocorrectionDisabled(field != .result)
                 .focused($focus, equals: field)
-                .submitLabel(field == .hours ? .done : .next)
+                .submitLabel(field == .cr ? .done : .next)
                 .onSubmit(next)
                 .onChange(of: text.wrappedValue) { _, value in
                     // Numbers are always 0–9, so websites accept them.

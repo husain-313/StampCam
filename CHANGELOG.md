@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.6-beta1
+- **New order, easier to copy.** Visit Details now go: Visit Time, Establishment Name, Personal ID, Name, Working Hours, Visit Result, Phone, CR Name, CR Number. Numbers and words take turns, so you never paste the wrong number into the wrong box. Copied details use the same order.
+- **Establishment Name follows the PDF's name.** Rename the PDF and the establishment name changes with it. A PDF still named after its time (like 5:17 PM) has no establishment name yet.
+
 ## 4.5 — Visit Details
 - **Visit Details for each PDF.** In Your PDFs, open a PDF and tap the person button (or press and hold a PDF → Visit Details). Fill in the **visit result, visit time, name, personal ID, phone, CR name, CR number and working hours**, all in one simple list. They're kept with the PDF but **not printed in it**.
 - **Visit Time is filled in for you** with the time of the PDF's first photo. Change it if you need to.

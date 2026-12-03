@@ -6,10 +6,10 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.5"
-    CURRENT_PROJECT_VERSION: "45"
+    MARKETING_VERSION: "4.6"
+    CURRENT_PROJECT_VERSION: "46"
     # Name shown in GitHub Releases (the app itself shows MARKETING_VERSION).
-    STAMPCAM_RELEASE: "4.5"
+    STAMPCAM_RELEASE: "4.6-beta1"
 targets:
   StampCam:
     type: application
@@ -18,7 +18,8 @@ targets:
     scheme: {}
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.personal.stampcam
+        # Beta: its own app ID, so it installs next to StampCam instead of replacing it.
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.stampcam.beta
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: "NO"
@@ -26,7 +27,7 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: StampCam
+        CFBundleDisplayName: StampCam Beta
         # The real version, so About and Check for Updates see it (otherwise it reads 1.0).
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
