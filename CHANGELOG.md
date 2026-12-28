@@ -1,22 +1,6 @@
 # Changelog
 
-## 4.9.1 — Write the workers your way
-- **Number of Workers takes words too.** Write it the way you need, like **11 عامل و12 عاملة** or **11 male 12 female**. Before, only digits were kept, so "11 male 12 female" became 1112. Arabic digits still turn into 0–9.
-
-## 4.9 — Number of Workers
-- **New: Number of Workers.** Visit Details has a box for how many people work at the place. In the copied details it comes after the working hours, as "عدد العمال".
-- **The list follows the copied details.** The boxes are now in the same order as the details you copy: Visit Time, Visit Result, CR Name, CR Number, Working Hours, Number of Workers, Name, Nationality, Personal ID, Phone.
-
-## 4.8 — Visit Details in Arabic
-- **Copied details are in Arabic.** Copy All and sharing now give titles like "وقت الزيارة: 11:02 م" and "رقم السجل: 123401", one per line, so the person you send them to reads everything in one language. They're in an easy reading order: visit time and result first, then the place (CR name, CR number, working hours), then the person you met (name, personal ID, phone). The list in the app keeps its order. Numbers stay 0–9, and the copy button next to a single detail still copies just the value.
-- **New: Nationality.** Visit Details has a Nationality box, after Phone. The ones you typed before show up as one-tap choices. In the copied details it comes after the name.
-- **Working Hours choice in Arabic.** "9 am to 5 pm" is now **9 صباحاً - 5 مساءً**, also in PDFs that already had it.
-
-## 4.7 — Visit Details with titles
-- **Each detail has its title.** Copied and shared details now read like "Visit Time: 11:02 PM" and "CR Number: 123401", one per line, so anyone reading them knows which number is which. The copy button next to a single detail still copies just the value.
-- **Establishment Name is now CR Name.** They were the same thing, so there is one box: CR Name, which follows the PDF's name. Rename the PDF to change it. The new order is Visit Time, CR Name, Personal ID, Name, Working Hours, Visit Result, Phone, CR Number.
-
-## 4.6 — Easier-to-copy Visit Details
+## 4.6-beta1
 - **New order, easier to copy.** Visit Details now go: Visit Time, Establishment Name, Personal ID, Name, Working Hours, Visit Result, Phone, CR Name, CR Number. Numbers and words take turns, so you never paste the wrong number into the wrong box. Copied details use the same order.
 - **Establishment Name follows the PDF's name.** Rename the PDF and the establishment name changes with it. A PDF still named after its time (like 5:17 PM) has no establishment name yet.
 

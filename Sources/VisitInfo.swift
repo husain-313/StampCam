@@ -15,14 +15,10 @@ struct VisitInfo: Codable, Equatable {
     var name: String = ""
     var personalID: String = ""
     var phone: String = ""
-    /// The nationality of the person you met (since 4.8).
-    var nationality: String = ""
     /// The place's commercial registration (CR): its name and number, like 12345-1.
     var crName: String = ""
     var crNumber: String = ""
     var workingHours: String = ""
-    /// How many people work at the place (since 4.9), as you write it, like "11 عامل و12 عاملة".
-    var workers: String = ""
 
     init() {}
 
@@ -34,15 +30,13 @@ struct VisitInfo: Codable, Equatable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         personalID = try c.decodeIfPresent(String.self, forKey: .personalID) ?? ""
         phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
-        nationality = try c.decodeIfPresent(String.self, forKey: .nationality) ?? ""
         crName = try c.decodeIfPresent(String.self, forKey: .crName) ?? ""
         crNumber = try c.decodeIfPresent(String.self, forKey: .crNumber) ?? ""
-        workers = try c.decodeIfPresent(String.self, forKey: .workers) ?? ""
-        workingHours = VisitRecents.arabicHours(try c.decodeIfPresent(String.self, forKey: .workingHours) ?? "")
+        workingHours = try c.decodeIfPresent(String.self, forKey: .workingHours) ?? ""
     }
 
     /// The things you typed. The visit time alone doesn't count: it's filled in for you.
-    private var typed: [String] { [result, name, personalID, phone, nationality, crName, crNumber, workingHours, workers] }
+    private var typed: [String] { [result, name, personalID, phone, crName, crNumber, workingHours] }
 
     var isEmpty: Bool {
         typed.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -57,32 +51,17 @@ struct VisitInfo: Codable, Equatable {
 
     var timeText: String { visitTime.map { VisitInfo.timeFormat.string(from: $0) } ?? "" }
 
-    /// The visit time for the Arabic text: "11:02 م" (ص in the morning). Digits stay 0–9.
-    var arabicTimeText: String {
-        timeText.replacingOccurrences(of: "AM", with: "ص").replacingOccurrences(of: "PM", with: "م")
-    }
-
-    /// The CR name is the PDF's name (see `placeName(for:)`). A PDF still named after its time
-    /// falls back to a CR name typed before 4.7, when it had its own box.
-    func crNameText(place: String) -> String {
-        place.isEmpty ? crName.trimmingCharacters(in: .whitespacesAndNewlines) : place
-    }
-
-    /// One detail per line, each with its Arabic title ("رقم السجل: 123401").
-    /// Arabic since 4.8, because the people the details are sent to read Arabic. The order is for
-    /// reading, not the form's: the visit (time, result), then the place, then the person met.
-    /// `place` is the PDF's name (see `placeName(for:)`).
+    /// One value per line, in the order of the form, so each one is easy to copy on a computer.
+    /// Numbers and words take turns, so two numbers are never next to each other.
+    /// `place` is the establishment name: the PDF's name (see `placeName(for:)`).
     func text(place: String) -> String {
-        [("وقت الزيارة", arabicTimeText), ("نتيجة الزيارة", result),
-         ("اسم السجل", crNameText(place: place)), ("رقم السجل", crNumber), ("ساعات العمل", workingHours), ("عدد العمال", workers),
-         ("الاسم", name), ("الجنسية", nationality), ("الرقم الشخصي", personalID), ("الهاتف", phone)]
-            .map { ($0.0, $0.1.trimmingCharacters(in: .whitespacesAndNewlines)) }
-            .filter { !$0.1.isEmpty }
-            .map { "\($0.0): \($0.1)" }
+        [timeText, place, personalID, name, workingHours, result, phone, crName, crNumber]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
             .joined(separator: "\n")
     }
 
-    /// The CR name is the PDF's name, so renaming the PDF changes it too.
+    /// The establishment name is the PDF's name, so renaming the PDF changes it too.
     /// A PDF still named after its time (like "5:17 PM" or "5:17 PM 2") has no name yet.
     static func placeName(for pdf: URL) -> String {
         let name = pdf.deletingPathExtension().lastPathComponent
@@ -115,12 +94,7 @@ struct VisitInfo: Codable, Equatable {
 /// Ready-made choices, then the last visit results and working hours you typed, as one-tap buttons.
 enum VisitRecents {
     static let results = ["قائمة", "مغلقة", "غير قائمة", "مخالفة"]
-    static let workingHours = ["24/7", "9 صباحاً - 5 مساءً"]
-
-    /// Before 4.8 this choice was in English. It turns into the Arabic one.
-    static func arabicHours(_ hours: String) -> String {
-        hours.trimmingCharacters(in: .whitespacesAndNewlines) == "9 am to 5 pm" ? "9 صباحاً - 5 مساءً" : hours
-    }
+    static let workingHours = ["24/7", "9 am to 5 pm"]
 
     /// The ready-made choices first, then your own recent ones (no repeats).
     static func choices(_ key: String, fixed: [String]) -> [String] {
@@ -128,10 +102,7 @@ enum VisitRecents {
     }
 
     static func list(_ key: String) -> [String] {
-        var seen = Set<String>()
-        return (UserDefaults.standard.stringArray(forKey: key) ?? [])
-            .map { key == Keys.recentWorkingHours ? arabicHours($0) : $0 }
-            .filter { seen.insert($0).inserted }
+        UserDefaults.standard.stringArray(forKey: key) ?? []
     }
 
     static func remember(_ value: String, key: String) {
@@ -203,16 +174,16 @@ struct VisitInfoSheet: View {
     @State private var copied: String?
     @State private var sharing = false
     @FocusState private var focus: Field?
-    /// The CR name: the PDF's name.
-    private var place: String { info.crNameText(place: VisitInfo.placeName(for: url)) }
+    /// The establishment name, from the PDF's name.
+    private var place: String { VisitInfo.placeName(for: url) }
 
-    enum Field: CaseIterable { case result, cr, hours, workers, name, nationality, id, phone }
+    enum Field: CaseIterable { case id, name, hours, result, phone, crName, cr }
 
     var body: some View {
         NavigationStack {
             Form {
-                // One list, in the same order as the copied details (since 4.9): the visit, the place,
-                // then the person you met. The words are only shown while a box is empty.
+                // One list, in the order you fill it in. The words are only shown while a box is empty.
+                // Numbers and words take turns, so two numbers are never next to each other.
                 Section {
                     HStack {
                         DatePicker("Visit Time",
@@ -223,25 +194,23 @@ struct VisitInfoSheet: View {
                             .environment(\.locale, Locale(identifier: "en_US_POSIX"))
                         copyButton(info.timeText, label: "Visit Time")
                     }
-                    field("Visit Result", text: $info.result, field: .result)
-                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     // Always the PDF's name: rename the PDF to change it.
                     HStack {
-                        Text(place.isEmpty ? "CR Name (rename the PDF)" : place)
+                        Text(place.isEmpty ? "Establishment Name (rename the PDF)" : place)
                             .foregroundStyle(place.isEmpty ? .secondary : .primary)
                             .lineLimit(2)
                         Spacer()
-                        copyButton(place, label: "CR Name")
+                        copyButton(place, label: "Establishment Name")
                     }
-                    field("CR Number", text: $info.crNumber, field: .cr)
+                    field("Personal ID", text: $info.personalID, field: .id)
+                    field("Name", text: $info.name, field: .name)
                     field("Working Hours", text: $info.workingHours, field: .hours)
                     recents(Keys.recentWorkingHours, fixed: VisitRecents.workingHours, current: info.workingHours) { info.workingHours = $0 }
-                    field("Number of Workers", text: $info.workers, field: .workers)
-                    field("Name", text: $info.name, field: .name)
-                    field("Nationality", text: $info.nationality, field: .nationality)
-                    recents(Keys.recentNationalities, fixed: [], current: info.nationality) { info.nationality = $0 }
-                    field("Personal ID", text: $info.personalID, field: .id)
+                    field("Visit Result", text: $info.result, field: .result)
+                    recents(Keys.recentVisitResults, fixed: VisitRecents.results, current: info.result) { info.result = $0 }
                     field("Phone", text: $info.phone, field: .phone)
+                    field("CR Name", text: $info.crName, field: .crName)
+                    field("CR Number", text: $info.crNumber, field: .cr)
                 }
                 .glassRow()
 
@@ -283,7 +252,7 @@ struct VisitInfoSheet: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button(focus == .phone ? "Done" : "Next") { next() }
+                    Button(focus == .cr ? "Done" : "Next") { next() }
                 }
             }
             .overlay(alignment: .bottom) {
@@ -305,7 +274,7 @@ struct VisitInfoSheet: View {
             .onAppear {
                 info = VisitStore.load(for: url) ?? VisitInfo()
                 if info.visitTime == nil { info.visitTime = takenAt }
-                if info.isEmpty { focus = .result }
+                if info.isEmpty { focus = .id }
             }
             .onDisappear(perform: rememberRecents)
         }
@@ -325,7 +294,7 @@ struct VisitInfoSheet: View {
                 .textContentType(contentType)
                 .autocorrectionDisabled(field != .result)
                 .focused($focus, equals: field)
-                .submitLabel(field == .phone ? .done : .next)
+                .submitLabel(field == .cr ? .done : .next)
                 .onSubmit(next)
                 .onChange(of: text.wrappedValue) { _, value in
                     // Numbers are always 0–9, so websites accept them.
@@ -401,7 +370,6 @@ struct VisitInfoSheet: View {
     private func rememberRecents() {
         VisitRecents.remember(info.result, key: Keys.recentVisitResults)
         VisitRecents.remember(info.workingHours, key: Keys.recentWorkingHours)
-        VisitRecents.remember(info.nationality, key: Keys.recentNationalities)
     }
 
     private func saveAndClose() {

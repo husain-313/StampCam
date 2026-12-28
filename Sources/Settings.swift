@@ -11,7 +11,6 @@ enum Keys {
     /// Recent answers offered as choices in Visit Details (beta).
     static let recentVisitResults = "recentVisitResults"
     static let recentWorkingHours = "recentWorkingHours"
-    static let recentNationalities = "recentNationalities"
     static let showTime = "showTime"
     static let showLocation = "showLocation"
     static let stampPosition = "stampPosition"
